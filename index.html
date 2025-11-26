@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Simple Routines — Demo</title>
+<style>
+  /* Minimal, clean aesthetic */
+  :root{
+    --bg:#f6f8fa;
+    --card:#ffffff;
+    --muted:#7b8894;
+    --accent:#5b8def;
+    --danger:#ff6b6b;
+    --glass: rgba(255,255,255,0.7);
+    --radius:14px;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  html,body{height:100%; margin:0; background: linear-gradient(180deg,#f7fbff,#f5f7fa); color:#17233d}
+  .app {
+    max-width:1100px;
+    margin:28px auto;
+    display:grid;
+    grid-template-columns: 320px 1fr;
+    gap:20px;
+    padding:18px;
+  }
+  .card {
+    background:var(--card);
+    border-radius:var(--radius);
+    box-shadow: 0 6px 20px rgba(17,24,39,0.06);
+    padding:16px;
+  }
+
+  /* Sidebar */
+  .sidebar { height: calc(100vh - 96px); overflow:auto; position:sticky; top:20px; }
+  .logo { font-weight:700; font-size:18px; color:var(--accent); margin-bottom:12px; }
+  .routines-list { display:flex; flex-direction:column; gap:8px; }
+  .routine-item {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:10px; border-radius:10px; cursor:pointer;
+  }
+  .routine-item:hover { background:#f3f6ff; }
+  .routine-item .left { display:flex; gap:8px; align-items:center; }
+  .badge { background:#eef5ff; color:var(--accent); font-size:12px; padding:6px 8px; border-radius:8px;}
+
+  .small { font-size:13px; color:var(--muted); }
+
+  /* Main */
+  .main { height: calc(100vh - 96px); overflow:auto; position:sticky; top:20px; padding: 18px; display:flex; flex-direction:column; gap:16px; }
+  .top-actions { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+  .btn { background:var(--accent); color:white; border:none; padding:10px 14px; border-radius:10px; cursor:pointer; box-shadow: 0 6px 18px rgba(91,141,239,0.12); }
+  .btn.ghost { background:transparent; color:var(--accent); box-shadow:none; border:1px solid rgba(91,141,239,0.12); }
+  .btn.small { padding:8px 10px; font-size:14px; }
+
+  /* Editor */
+  .editor { display:grid; grid-template-columns: 1fr 340px; gap:16px; align-items:start; }
+  .editor .left { display:flex; flex-direction:column; gap:10px; }
+  .field { display:flex; flex-direction:column; gap:6px; }
+  input[type="text"], input[type="number"], textarea, select {
+    padding:10px; border-radius:8px; border:1px solid #e6ecf6; font-size:14px; outline:none;
+  }
+  .subtasks { display:flex; flex-direction:column; gap:8px; max-height:430px; overflow:auto; }
+  .subtask { display:flex; gap:8px; align-items:center; background:#fbfdff; padding:8px; border-radius:8px; }
+  .subtask input[type=text] { flex:1; }
+  .subtask input[type=number] { width:84px; }
+
+  /* Timer screen */
+  .timer-screen { display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center; padding:28px; min-height:300px; text-align:center; }
+  .timer-big { font-size:48px; font-weight:700; }
+  .timer-sub { color:var(--muted); font-size:14px; }
+  .controls { display:flex; gap:10px; align-items:center; justify-content:center; margin-top:6px; }
+  .control-btn { padding:10px 14px; border-radius:10px; border:none; cursor:pointer; }
+  .control-btn.cancel { background:transparent; color:var(--danger); border:1px solid rgba(255,107,107,0.12); }
+  .control-btn.pause { background:#f0f3ff; color:#2f3d6a; }
+
+  /* Summary */
+  .summary-list { display:flex; flex-direction:column; gap:8px; }
+  .summary-row { display:flex; justify-content:space-between; padding:10px; border-radius:8px; background:#fbfdff; align-items:center; }
+  .time-small { font-size:13px; color:var(--muted); }
+
+  /* Footer small helpers */
+  details { margin-top:8px; color:var(--muted); font-size:13px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .danger { color:var(--danger); font-weight:700; }
+
+  /* responsive */
+  @media (max-width:900px){
+    .app { grid-template-columns: 1fr; padding:12px; }
+    .editor { grid-template-columns:1fr; }
+    .sidebar { position:relative; height:auto; }
+    .main { position:relative; height:auto; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="card sidebar">
+    <div class="logo">Simple Routines</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;">
+      <button id="newRoutineBtn" class="btn small">＋ New Routine</button>
+      <button id="importDemo" class="btn ghost small">Load Demo</button>
+    </div>
+    <div class="muted" style="margin-bottom:10px">Your routines (saved to this browser)</div>
+    <div id="routinesList" class="routines-list"></div>
+
+    <details style="margin-top:12px;">
+      <summary style="cursor:pointer">Tips</summary>
+      <div style="padding:8px 0;">
+        • Click a routine to edit or run it.<br/>
+        • Use "AI generate" inside the editor to auto-create subtasks (local heuristic).<br/>
+        • Timers run in the browser; do not close the tab while a routine is active.
+      </div>
+    </details>
+  </div>
+
+  <div class="card main">
+    <div class="top-actions">
+      <div>
+        <div style="font-size:18px;font-weight:700">Routine editor</div>
+        <div class="small">Create, edit and run your routines</div>
+      </div>
+      <div>
+        <button id="saveRoutineBtn" class="btn small">Save</button>
+        <button id="deleteRoutineBtn" class="btn ghost small" style="display:none">Delete</button>
+      </div>
+    </div>
+
+    <div class="editor">
+      <div class="left">
+        <div class="field">
+          <label class="small">Routine name</label>
+          <input id="routineName" type="text" placeholder="e.g. Morning routine" />
+        </div>
+
+        <div class="field">
+          <div style="display:flex; justify-content:space-between; align-items:center">
+            <div>
+              <label class="small">Subtasks (order matters)</label>
+              <div class="muted" style="font-size:12px">Each subtask needs a time in minutes.</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <label class="small" style="display:flex;align-items:center;gap:6px">
+                <input id="aiToggle" type="checkbox"> AI generate (optional)
+              </label>
+              <button id="aiGenerateBtn" class="btn small">Generate</button>
+              <button id="addSubtaskBtn" class="btn ghost small">＋ Add</button>
+            </div>
+          </div>
+          <div id="subtasksWrap" class="subtasks"></div>
+        </div>
+
+        <div style="display:flex; gap:8px; align-items:center;">
+          <div class="muted">Total allocated time:</div>
+          <div id="totalAllocated" style="font-weight:700">0 min</div>
+        </div>
+      </div>
+
+      <div class="" style="min-width:260px;">
+        <div class="card" style="padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <div class="small">Preview</div>
+              <div id="previewName" style="font-weight:700;margin-top:6px">No routine selected</div>
+            </div>
+            <div>
+              <div id="previewCount" class="badge">0 steps</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div id="previewList" style="display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto"></div>
+          </div>
+
+          <div style="margin-top:12px; display:flex; gap:8px; justify-content:space-between;">
+            <button id="runRoutineBtn" class="btn">▶ Run</button>
+            <button id="resetEditor" class="btn ghost">Reset</button>
+          </div>
+        </div>
+
+        <div style="margin-top:12px" class="card">
+          <div class="small" style="font-weight:700">Quick actions</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+            <button id="exportJSON" class="btn small ghost">Export JSON</button>
+            <button id="importJSON" class="btn small">Import JSON</button>
+            <input id="importFile" type="file" accept=".json" style="display:none"/>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Timer / Running area -->
+    <div id="runnerArea" class="card" style="display:none; margin-top:14px;">
+      <div class="timer-screen">
+        <div style="display:flex;gap:12px;align-items:center;">
+          <div style="text-align:left">
+            <div class="small">Routine</div>
+            <div id="runTitle" style="font-weight:700;font-size:18px">...</div>
+            <div class="timer-sub" id="runSubTitle">Subtask</div>
+          </div>
+          <div style="margin-left:auto;text-align:center">
+            <div class="small">Elapsed</div>
+            <div id="elapsedTotal" style="font-weight:700">00:00</div>
+            <div class="timer-sub">Allocated: <span id="allocatedDisplay">0:00</span></div>
+          </div>
+        </div>
+
+        <div class="timer-big" id="currentTimer">00:00</div>
+        <div class="timer-sub" id="timeLeftText">Time left on this subtask</div>
+
+        <div class="controls">
+          <button id="prevBtn" class="control-btn" style="display:none">◀ Prev</button>
+          <button id="playPauseBtn" class="control-btn btn">▶ Play</button>
+          <button id="completeBtn" class="control-btn btn">✓ Complete</button>
+          <button id="cancelBtn" class="control-btn cancel">✕ Cancel</button>
+          <button id="pauseAllBtn" class="control-btn pause" style="display:none">⏸ Paused</button>
+        </div>
+
+        <div class="muted" id="runningInfo">Press Play to start</div>
+      </div>
+    </div>
+
+    <!-- Summary -->
+    <div id="summaryArea" class="card" style="display:none; margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <div style="font-weight:700" id="summaryTitle">Summary</div>
+          <div class="muted">Overview of actual times vs allocated</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="againBtn" class="btn small">Do it again</button>
+          <button id="homeBtn" class="btn ghost small">Back</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px" class="summary-list" id="summaryList"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/****************************************************************
+ * Simple Routines App (single-file)
+ * - Beginner-friendly code with comments.
+ * - Routines saved to localStorage under key "routines_v1".
+ ****************************************************************/
+
+// --- Storage helpers ---
+const STORAGE_KEY = 'routines_v1';
+
+function loadRoutines(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return [];
+    return JSON.parse(raw);
+  }catch(e){ console.warn('Could not parse routines', e); return []; }
+}
+function saveRoutines(arr){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
+}
+
+// --- App state ---
+let routines = loadRoutines();      // array of routine objects
+let editingIndex = null;            // index in routines or null for new
+let runningState = null;            // object tracking current run
+
+// Routine object shape:
+// {
+//   id: string,
+//   name: "Morning routine",
+//   subtasks: [ {id, name, minutesAllocated} ],
+//   createdAt: timestamp
+// }
+
+// --- Utilities ---
+function uid(prefix='id'){
+  return prefix + '_' + Math.random().toString(36).slice(2,9);
+}
+function minutesToMMSS(mins){
+  const s = Math.round(mins*60);
+  return secondsToMMSS(s);
+}
+function secondsToMMSS(sec){
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec/60);
+  const s = sec%60;
+  return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+}
+function formatMinutes(min){
+  return `${min} min`;
+}
+
+// --- DOM refs ---
+const routinesList = document.getElementById('routinesList');
+const newRoutineBtn = document.getElementById('newRoutineBtn');
+const importDemoBtn = document.getElementById('importDemo');
+const saveRoutineBtn = document.getElementById('saveRoutineBtn');
+const deleteRoutineBtn = document.getElementById('deleteRoutineBtn');
+
+const routineNameInput = document.getElementById('routineName');
+const subtasksWrap = document.getElementById('subtasksWrap');
+const addSubtaskBtn = document.getElementById('addSubtaskBtn');
+const aiToggle = document.getElementById('aiToggle');
+const aiGenerateBtn = document.getElementById('aiGenerateBtn');
+
+const previewName = document.getElementById('previewName');
+const previewList = document.getElementById('previewList');
+const previewCount = document.getElementById('previewCount');
+const totalAllocated = document.getElementById('totalAllocated');
+
+const runRoutineBtn = document.getElementById('runRoutineBtn');
+const resetEditorBtn = document.getElementById('resetEditor');
+
+const runnerArea = document.getElementById('runnerArea');
+const runTitle = document.getElementById('runTitle');
+const runSubTitle = document.getElementById('runSubTitle');
+const currentTimer = document.getElementById('currentTimer');
+const timeLeftText = document.getElementById('timeLeftText');
+const elapsedTotal = document.getElementById('elapsedTotal');
+const allocatedDisplay = document.getElementById('allocatedDisplay');
+
+const prevBtn = document.getElementById('prevBtn');
+const playPauseBtn = document.getElementById('playPauseBtn');
+const completeBtn = document.getElementById('completeBtn');
+const cancelBtn = document.getElementById('cancelBtn');
+const pauseAllBtn = document.getElementById('pauseAllBtn');
+
+const summaryArea = document.getElementById('summaryArea');
+const summaryList = document.getElementById('summaryList');
+const summaryTitle = document.getElementById('summaryTitle');
+const againBtn = document.getElementById('againBtn');
+const homeBtn = document.getElementById('homeBtn');
+
+const exportJSON = document.getElementById('exportJSON');
+const importJSON = document.getElementById('importJSON');
+const importFile = document.getElementById('importFile');
+
+// --- Rendering routines in sidebar ---
+function renderRoutinesList(){
+  routinesList.innerHTML = '';
+  if(routines.length === 0){
+    const el = document.createElement('div');
+    el.className = 'muted';
+    el.textContent = 'No routines yet — create one!';
+    routinesList.appendChild(el);
+    return;
+  }
+  routines.forEach((r, idx) => {
+    const item = document.createElement('div');
+    item.className = 'routine-item';
+    item.onclick = () => { loadRoutineToEditor(idx); };
+    const left = document.createElement('div');
+    left.className = 'left';
+    left.innerHTML = `<div style="font-weight:700">${escapeHtml(r.name)}</div><div class="small">${r.subtasks.length} step(s)</div>`;
+    const right = document.createElement('div');
+    right.style.display='flex'; right.style.gap='8px';
+    const runBtn = document.createElement('button');
+    runBtn.className = 'btn small';
+    runBtn.textContent = '▶';
+    runBtn.onclick = (e) => { e.stopPropagation(); startRun(idx); };
+    const editBtn = document.createElement('button');
+    editBtn.className = 'btn ghost small';
+    editBtn.textContent = 'Edit';
+    editBtn.onclick = (e) => { e.stopPropagation(); loadRoutineToEditor(idx); };
+    right.appendChild(runBtn);
+    right.appendChild(editBtn);
+    item.appendChild(left);
+    item.appendChild(right);
+    routinesList.appendChild(item);
+  });
+}
+
+// escape to avoid accidental HTML injection if names contain tags
+function escapeHtml(s=''){
+  return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
+
+// --- Editor helpers ---
+function emptyEditor(){
+  editingIndex = null;
+  routineNameInput.value = '';
+  subtasksWrap.innerHTML = '';
+  updatePreview();
+  deleteRoutineBtn.style.display = 'none';
+}
+
+// Load a routine into editor for editing
+function loadRoutineToEditor(idx){
+  const r = routines[idx];
+  if(!r) return;
+  editingIndex = idx;
+  routineNameInput.value = r.name;
+  subtasksWrap.innerHTML = '';
+  r.subtasks.forEach(s => {
+    addSubtaskToDOM(s.name, s.minutesAllocated, s.id);
+  });
+  updatePreview();
+  deleteRoutineBtn.style.display = 'inline-block';
+}
+
+// Add subtask UI row
+function addSubtaskToDOM(name='', minutes=5, id=null){
+  const row = document.createElement('div');
+  row.className = 'subtask';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text'; nameInput.placeholder = 'Subtask name (e.g. Brush teeth)'; nameInput.value = name;
+  const minutesInput = document.createElement('input');
+  minutesInput.type = 'number'; minutesInput.min = 0; minutesInput.step = 1; minutesInput.value = minutes;
+  const removeBtn = document.createElement('button');
+  removeBtn.className = 'btn ghost small'; removeBtn.textContent = '✕';
+  removeBtn.onclick = () => { row.remove(); updatePreview(); };
+  row.appendChild(nameInput);
+  row.appendChild(minutesInput);
+  row.appendChild(removeBtn);
+  // store id on DOM node if passed
+  if(id) row.dataset.id = id;
+  // update preview whenever changed
+  nameInput.addEventListener('input', updatePreview);
+  minutesInput.addEventListener('input', updatePreview);
+  subtasksWrap.appendChild(row);
+  updatePreview();
+  return row;
+}
+
+// Read current editor into routine object (not saved)
+function readEditorRoutine(){
+  const name = routineNameInput.value.trim() || 'Untitled';
+  const subtaskNodes = Array.from(subtasksWrap.children);
+  const subtasks = subtaskNodes.map(node => {
+    const name = node.querySelector('input[type="text"]').value.trim() || 'Step';
+    const minutes = Number(node.querySelector('input[type="number"]').value) || 0;
+    const id = node.dataset.id || uid('s');
+    return { id, name, minutesAllocated: minutes };
+  }).filter(s=>s.name);
+  return { id: editingIndex !== null && routines[editingIndex] ? routines[editingIndex].id : uid('r'), name, subtasks, createdAt: Date.now() };
+}
+
+// Update the preview panel and total
+function updatePreview(){
+  const r = readEditorRoutine();
+  previewName.textContent = r.name;
+  previewCount.textContent = r.subtasks.length + ' steps';
+  previewList.innerHTML = '';
+  let total = 0;
+  r.subtasks.forEach(s => {
+    const el = document.createElement('div');
+    el.style.display='flex'; el.style.justifyContent='space-between'; el.style.alignItems='center';
+    el.innerHTML = `<div style="font-size:14px">${escapeHtml(s.name)}</div><div class="small">${s.minutesAllocated}m</div>`;
+    previewList.appendChild(el);
+    total += Number(s.minutesAllocated) || 0;
+  });
+  totalAllocated.textContent = total + ' min';
+}
+
+// --- Save / Delete / Export / Import ---
+saveRoutineBtn.onclick = () => {
+  const r = readEditorRoutine();
+  if(r.subtasks.length === 0){
+    if(!confirm('This routine has no subtasks. Save anyway?')) return;
+  }
+  if(editingIndex !== null && routines[editingIndex]){
+    routines[editingIndex] = r;
+  } else {
+    routines.push(r);
+    editingIndex = routines.length-1;
+  }
+  saveRoutines(routines);
+  renderRoutinesList();
+  deleteRoutineBtn.style.display = 'inline-block';
+  alert('Saved.');
+};
+deleteRoutineBtn.onclick = () => {
+  if(editingIndex === null) return;
+  if(!confirm('Delete this routine?')) return;
+  routines.splice(editingIndex,1);
+  saveRoutines(routines);
+  editingIndex = null;
+  emptyEditor();
+  renderRoutinesList();
+};
+
+exportJSON.onclick = () => {
+  const data = JSON.stringify(routines, null, 2);
+  const blob = new Blob([data], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'routines.json';
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+importJSON.onclick = () => importFile.click();
+importFile.onchange = (e) => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const parsed = JSON.parse(reader.result);
+      if(!Array.isArray(parsed)) throw new Error('Invalid format');
+      // simple merge: append
+      routines = routines.concat(parsed);
+      saveRoutines(routines);
+      renderRoutinesList();
+      alert('Imported ' + parsed.length + ' routines (appended).');
+    }catch(err){ alert('Import failed: ' + err.message); }
+  };
+  reader.readAsText(f);
+  importFile.value = '';
+};
+
+// Reset editor to blank
+resetEditorBtn.onclick = emptyEditor;
+
+// Demo loader
+importDemoBtn.onclick = () => {
+  if(!confirm('Load demo routines? This will append demo routines to your list.')) return;
+  const demo = [
+    { id: uid('r'), name:'Morning Routine', subtasks:[
+      {id:uid('s'), name:'Hydrate & stretch', minutesAllocated:5},
+      {id:uid('s'), name:'Shower', minutesAllocated:10},
+      {id:uid('s'), name:'Get dressed', minutesAllocated:5},
+      {id:uid('s'), name:'Breakfast', minutesAllocated:15},
+      {id:uid('s'), name:'Wash dishes', minutesAllocated:5}
+    ], createdAt: Date.now()},
+    { id: uid('r'), name:'Evening Routine', subtasks:[
+      {id:uid('s'), name:'Wash dishes', minutesAllocated:7},
+      {id:uid('s'), name:'Brush teeth', minutesAllocated:4},
+      {id:uid('s'), name:'Set clothes for tomorrow', minutesAllocated:3},
+      {id:uid('s'), name:'Get ready for bed', minutesAllocated:6}
+    ], createdAt: Date.now()}
+  ];
+  routines = routines.concat(demo);
+  saveRoutines(routines);
+  renderRoutinesList();
+};
+
+// --- Subtask add / AI generate ---
+addSubtaskBtn.onclick = () => addSubtaskToDOM('New step', 5);
+
+aiGenerateBtn.onclick = () => {
+  // If AI toggle is off, just make a tiny helpful suggestion panel
+  if(!aiToggle.checked){
+    // quick local suggestions based on routine name
+    const name = routineNameInput.value.trim().toLowerCase();
+    if(name.includes('morning')){
+      addSubtaskToDOM('Hydrate & stretch', 5);
+      addSubtaskToDOM('Shower', 10);
+      addSubtaskToDOM('Get dressed', 5);
+      addSubtaskToDOM('Breakfast', 15);
+    } else if(name.includes('evening') || name.includes('bed')){
+      addSubtaskToDOM('Wash dishes', 7);
+      addSubtaskToDOM('Brush teeth', 3);
+      addSubtaskToDOM('Change into PJs', 2);
+      addSubtaskToDOM('Lights off / wind down', 10);
+    } else if(name.includes('wash dishes') || name.includes('dishes')){
+      addSubtaskToDOM('Scrape plates', 2);
+      addSubtaskToDOM('Rinse & load', 8);
+      addSubtaskToDOM('Wipe counters', 3);
+    } else {
+      addSubtaskToDOM('Step 1', 5);
+      addSubtaskToDOM('Step 2', 10);
+    }
+    updatePreview();
+    return;
+  }
+
+  // "AI" generator (local heuristic)
+  const rname = (routineNameInput.value || '').toLowerCase();
+  // Basic mapping for common words
+  const mapping = {
+    'morning': [
+      ['Wake & hydrate',5],
+      ['Quick stretch',5],
+      ['Shower',10],
+      ['Get dressed',5],
+      ['Breakfast',15]
+    ],
+    'evening': [
+      ['Wash dishes',7],
+      ['Shower / wash face',8],
+      ['Brush teeth',3],
+      ['Prepare for tomorrow',5],
+      ['Wind down',10]
+    ],
+    'dishes': [
+      ['Scrape plates',2],
+      ['Soak pots (if needed)',5],
+      ['Wash & rinse',10],
+      ['Dry & put away',6]
+    ],
+    'gym': [
+      ['Change clothes',3],
+      ['Warm up',6],
+      ['Workout',30],
+      ['Cool down',6],
+      ['Shower',8]
+    ],
+    'study': [
+      ['Set goal',3],
+      ['Study block',45],
+      ['Short break',10],
+      ['Review',12]
+    ]
+  };
+
+  // pick first matching mapping key or fallback by splitting name into words
+  let chosen = null;
+  for(const k in mapping){
+    if(rname.includes(k)){ chosen = mapping[k]; break; }
+  }
+  if(!chosen){
+    // if user entered like "wash dishes routine" -> fallback to general split
+    const words = rname.split(/\W+/).filter(Boolean);
+    if(words.length){
+      if(words.includes('wash') || words.includes('dishes')) chosen = mapping['dishes'];
+      else if(words.includes('morning')) chosen = mapping['morning'];
+    }
+  }
+  if(!chosen){
+    // fallback heuristic: create 3-5 steps splitting a default total
+    const total = 20;
+    chosen = [['Start',5], ['Main',10], ['Finish',5]];
+  }
+
+  // Clear existing subtasks and add generated ones
+  subtasksWrap.innerHTML = '';
+  chosen.forEach(pair => addSubtaskToDOM(pair[0], pair[1]));
+  updatePreview();
+};
+
+// --- Runner (timer) logic ---
+function startRun(routineIndexOrObj){
+  let routine = null;
+  if(typeof routineIndexOrObj === 'number') routine = routines[routineIndexOrObj];
+  else routine = routineIndexOrObj;
+  if(!routine || !routine.subtasks || routine.subtasks.length === 0){
+    alert('This routine has no subtasks to run.');
+    return;
+  }
+  // build running state
+  runningState = {
+    routineId: routine.id,
+    routineName: routine.name,
+    subtasks: routine.subtasks.map(s=>({ ...s })), // clone
+    currentIdx: 0,
+    timerSecLeft: (routine.subtasks[0].minutesAllocated||0)*60,
+    // track actual times
+    startedAt: Date.now(),
+    elapsedSec: 0,
+    perSubActualSec: Array(routine.subtasks.length).fill(0),
+    running: false,
+    intervalHandle: null,
+    paused: false
+  };
+  showRunnerUI();
+  // hide editor summary
+  summaryArea.style.display = 'none';
+  runnerArea.style.display = 'block';
+  updateRunnerUI();
+}
+
+function showRunnerUI(){
+  runTitle.textContent = runningState.routineName;
+  runnerArea.style.display = 'block';
+  // show prev when index > 0
+  prevBtn.style.display = runningState.currentIdx > 0 ? 'inline-block' : 'none';
+  playPauseBtn.textContent = runningState.running ? '⏸ Pause' : '▶ Play';
+  pauseAllBtn.style.display = runningState.paused ? 'inline-block' : 'none';
+  elapsedTotal.textContent = secondsToMMSS(runningState.elapsedSec);
+  allocatedDisplay.textContent = secondsToMMSS((runningState.subtasks[runningState.currentIdx].minutesAllocated||0)*60);
+}
+
+// update labels, timer display etc.
+function updateRunnerUI(){
+  const idx = runningState.currentIdx;
+  const s = runningState.subtasks[idx];
+  runSubTitle.textContent = `${idx+1}. ${s.name}`;
+  // current timer display uses timerSecLeft OR negative if exceeded
+  const left = runningState.timerSecLeft;
+  currentTimer.textContent = secondsToMMSS(Math.abs(left));
+  // if negative -> over time -> red color
+  if(left < 0){
+    currentTimer.style.color = getComputedStyle(document.documentElement).getPropertyValue('--danger') || '#ff6b6b';
+    timeLeftText.textContent = 'Over time — keep going or press Complete';
+  } else {
+    currentTimer.style.color = '';
+    timeLeftText.textContent = 'Time remaining for this subtask';
+  }
+  elapsedTotal.textContent = secondsToMMSS(runningState.elapsedSec);
+  allocatedDisplay.textContent = secondsToMMSS((s.minutesAllocated||0)*60);
+  prevBtn.style.display = idx>0 ? 'inline-block' : 'none';
+  playPauseBtn.textContent = runningState.running ? '⏸ Pause' : '▶ Play';
+  pauseAllBtn.style.display = runningState.paused ? 'inline-block' : 'none';
+  // info
+  document.getElementById('runningInfo').textContent = `Step ${idx+1} of ${runningState.subtasks.length}`;
+}
+
+// start or pause the running interval
+function togglePlayPause(){
+  if(!runningState) return;
+  if(runningState.running){
+    // pause
+    runningState.running = false;
+    runningState.paused = true;
+    if(runningState.intervalHandle) clearInterval(runningState.intervalHandle);
+    runningState.intervalHandle = null;
+  } else {
+    // start/resume
+    runningState.running = true;
+    runningState.paused = false;
+    const tick = () => {
+      runningState.elapsedSec += 1;
+      runningState.perSubActualSec[runningState.currentIdx] += 1;
+      runningState.timerSecLeft -= 1;
+      updateRunnerUI();
+    };
+    runningState.intervalHandle = setInterval(tick, 1000);
+  }
+  updateRunnerUI();
+}
+
+// complete current subtask and move to next
+function completeSubtask(){
+  if(!runningState) return;
+  // mark current as complete (we already tracked actual time)
+  // Move index to next
+  const lastIdx = runningState.currentIdx;
+  if(lastIdx >= runningState.subtasks.length - 1){
+    // finished routine
+    if(runningState.intervalHandle) clearInterval(runningState.intervalHandle);
+    runningState.running = false;
+    runningState.paused = false;
+    finalizeRun();
+    return;
+  }
+  runningState.currentIdx += 1;
+  const next = runningState.subtasks[runningState.currentIdx];
+  // reset timerSecLeft to next allocated minutes
+  runningState.timerSecLeft = (next.minutesAllocated||0)*60;
+  updateRunnerUI();
+}
+
+// go back to previous subtask (do not erase actual times for previous)
+function prevSubtask(){
+  if(!runningState) return;
+  if(runningState.currentIdx === 0) return;
+  // stop the interval for a moment
+  if(runningState.intervalHandle) clearInterval(runningState.intervalHandle);
+  runningState.running = false;
+  runningState.paused = true;
+  runningState.currentIdx -= 1;
+  // reset timerSecLeft to allocated minus actual spent on that step so far, so user can continue
+  const allocated = runningState.subtasks[runningState.currentIdx].minutesAllocated || 0;
+  const actual = runningState.perSubActualSec[runningState.currentIdx] || 0;
+  runningState.timerSecLeft = allocated*60 - actual;
+  updateRunnerUI();
+}
+
+// cancel run
+function cancelRun(){
+  if(!runningState) return;
+  if(!confirm('Cancel this routine? Progress will be lost.')) return;
+  if(runningState.intervalHandle) clearInterval(runningState.intervalHandle);
+  runningState = null;
+  runnerArea.style.display = 'none';
+  summaryArea.style.display = 'none';
+}
+
+// finalize, show summary
+function finalizeRun(){
+  const r = runningState;
+  // compute per-sub allocated secs
+  const allocatedSecs = r.subtasks.map(s => (s.minutesAllocated||0)*60);
+  // ensure perSubActualSec length equals subtasks
+  const actual = r.perSubActualSec.slice();
+  // Summarize
+  showSummary(r.subtasks, allocatedSecs, actual, r.elapsedSec, r.routineName);
+  // clear running state
+  if(r.intervalHandle) clearInterval(r.intervalHandle);
+  runningState = null;
+  runnerArea.style.display = 'none';
+}
+
+// Show summary UI
+function showSummary(subtasks, allocatedSecs, actualSecs, totalElapsed, title){
+  summaryTitle.textContent = `${title} — Completed`;
+  summaryList.innerHTML = '';
+  subtasks.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'summary-row';
+    const left = document.createElement('div');
+    left.innerHTML = `<div style="font-weight:700">${escapeHtml(s.name)}</div><div class="time-small">Allocated: ${secondsToMMSS(allocatedSecs[i])}</div>`;
+    const right = document.createElement('div');
+    const a = secondsToMMSS(actualSecs[i]||0);
+    right.innerHTML = `<div style="text-align:right">${a}</div>`;
+    // if actual > allocated -> show red marker
+    if((actualSecs[i]||0) > (allocatedSecs[i]||0)){
+      right.innerHTML += `<div class="danger small">+${secondsToMMSS((actualSecs[i]||0) - (allocatedSecs[i]||0))} overtime</div>`;
+      right.style.color = getComputedStyle(document.documentElement).getPropertyValue('--danger') || '#ff6b6b';
+    } else {
+      right.innerHTML += `<div class="small">on time</div>`;
+    }
+    row.appendChild(left);
+    row.appendChild(right);
+    summaryList.appendChild(row);
+  });
+  // show totals
+  const totalsRow = document.createElement('div');
+  totalsRow.className = 'summary-row';
+  totalsRow.style.marginTop = '8px';
+  totalsRow.innerHTML = `<div style="font-weight:700">Total elapsed</div><div style="font-weight:700">${secondsToMMSS(totalElapsed)}</div>`;
+  summaryList.appendChild(totalsRow);
+
+  summaryArea.style.display = 'block';
+}
+
+// UI button bindings for runner
+playPauseBtn.onclick = () => {
+  if(!runningState) return;
+  togglePlayPause();
+};
+pauseAllBtn.onclick = () => {
+  if(!runningState) return;
+  togglePlayPause();
+};
+completeBtn.onclick = () => {
+  if(!runningState) return;
+  completeSubtask();
+};
+prevBtn.onclick = () => prevSubtask();
+cancelBtn.onclick = () => cancelRun();
+
+againBtn.onclick = () => {
+  // run again the last finished title: find routine by name then start if found
+  const rname = summaryTitle.textContent.split(' — ')[0];
+  const idx = routines.findIndex(r => r.name === rname);
+  if(idx >= 0) startRun(idx);
+};
+homeBtn.onclick = () => {
+  summaryArea.style.display = 'none';
+};
+
+// --- Keep UI updated while running (if interval changed timer) ---
+setInterval(()=> {
+  if(runningState && runningState.running){
+    // update UI frequently (every second)
+    updateRunnerUI();
+  }
+}, 500);
+
+// --- Helper: generate demo routine if none selected on Run button ---
+runRoutineBtn.onclick = () => {
+  const r = readEditorRoutine();
+  // if not saved, ask to save or run unsaved copy
+  if(editingIndex === null && confirm('Run unsaved routine? Click OK to run this routine without saving. Cancel to save first.')) {
+    startRun(r);
+    return;
+  }
+  if(editingIndex !== null) {
+    startRun(editingIndex);
+    return;
+  }
+  if(r.subtasks.length === 0){ alert('Add subtasks first.'); return; }
+};
+
+// --- On startup, render saved routines and empty editor ---
+renderRoutinesList();
+emptyEditor();
+
+// Keep preview updated when name changes
+routineNameInput.addEventListener('input', updatePreview);
+
+// Basic keyboard shortcut: Ctrl+S to save
+document.addEventListener('keydown', (e)=>{
+  if((e.ctrlKey||e.metaKey) && e.key.toLowerCase() === 's'){
+    e.preventDefault();
+    saveRoutineBtn.click();
+  }
+});
+
+/* Notes for you (beginner-friendly):
+ - Routines are stored in your browser (localStorage). If you clear your browser data you'll lose them.
+ - "AI generate" in this demo is a local heuristic: it inspects the routine name and creates reasonable steps.
+ - To make a real AI generator you'd replace the aiGenerateBtn handler with a call to an API (e.g., OpenAI) — that requires a server or secure key and is outside this single-file demo.
+ - You can customize the look by editing CSS near the top.
+ - If something breaks, open the browser console (F12) to see errors.
+*/
+</script>
+</body>
+</html>
